@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class PromptPlaygroundModel: ObservableObject {
     private let cleaner: Cleaner?
+    let targetSetting: EnhanceTargetSetting
     private var previousText: String?
 
     @Published var text: String = ""
@@ -12,8 +13,9 @@ final class PromptPlaygroundModel: ObservableObject {
     @Published private(set) var status: String?
     @Published private(set) var isFailure = false
 
-    init(cleaner: Cleaner?) {
+    init(cleaner: Cleaner?, target: EnhanceTargetSetting = EnhanceTargetSetting()) {
         self.cleaner = cleaner
+        targetSetting = target
     }
 
     var canEnhance: Bool {
@@ -36,11 +38,12 @@ final class PromptPlaygroundModel: ObservableObject {
         let draft = text
         guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
 
+        let system = targetSetting.target.enhancePrompt
         isEnhancing = true
         status = nil
         Task {
             do {
-                let result = try await cleaner.clean(draft, system: Prompts.enhance)
+                let result = try await cleaner.clean(draft, system: system)
                 previousText = draft
                 text = result.trimmingCharacters(in: .whitespacesAndNewlines)
                 status = "Enhanced."
@@ -54,6 +57,18 @@ final class PromptPlaygroundModel: ObservableObject {
             }
             isEnhancing = false
         }
+    }
+
+    /// Replaces the draft with text from elsewhere (the DSPy Lab's compiled prompt). The draft it
+    /// replaces stays one Revert away, so sending never destroys what the user had typed.
+    func load(_ incoming: String) {
+        guard !isEnhancing else { return }
+        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            previousText = text
+        }
+        text = incoming
+        status = "Loaded from DSPy Lab."
+        isFailure = false
     }
 
     func revert() {
@@ -73,6 +88,7 @@ final class PromptPlaygroundModel: ObservableObject {
 
 struct PromptPlaygroundView: View {
     @ObservedObject var model: PromptPlaygroundModel
+    @ObservedObject var target: EnhanceTargetSetting
 
     var body: some View {
         VStack(spacing: 0) {
@@ -91,6 +107,9 @@ struct PromptPlaygroundView: View {
                 Button("Revert") { model.revert() }
                     .buttonStyle(ChicagoButtonStyle())
                     .disabled(!model.canRevert)
+
+                EnhanceTargetDropdown(setting: target)
+                    .disabled(model.isEnhancing)
 
                 Spacer()
 

@@ -252,14 +252,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.show()
     }
 
-    // Tab index 2 is Settings — see the tab bar's titles in HistoryWindow.swift. ⌘, lands here
+    // ⌘, lands on Settings
     // instead of wherever the window last happened to be showing.
     private func showSettings() {
         let controller = historyWindow ?? HistoryWindowController(
             store: store, hotkeyLabel: hotkeyLabel, cleaner: cleaner, model: modelSettingsModel
         )
         historyWindow = controller
-        controller.show(tab: 2)
+        controller.show(tab: HistoryWindowTab.settings)
     }
 
     // Ollama can answer "is this model installed" in milliseconds, so there is no excuse for

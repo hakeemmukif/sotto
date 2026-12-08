@@ -199,6 +199,53 @@ answers, whether the selected model is installed, and whether it's loaded or col
 for a nine-word transcript (Ollama 0.34.0, measured 2026-09-15) — a tick on installed alone would
 have passed it.
 
+### DSPy Lab
+
+Both the Prompt tab and the DSPy Lab have a **target** dropdown — *For Claude Code* (default) or
+*For DeepSeek V4.1* — shared between them and remembered. Claude gets XML tags (`<task>`,
+`<context>`, `<requirements>`, `<constraints>`, `<done_when>`; `<question>`… for research), per
+Anthropic's guidance that tags let Claude separate instructions from context and inputs. DeepSeek
+gets the labeled sections (GOAL / SCOPE / …) its own guidance asks for. Plain questions stay one
+question in both.
+
+The **DSPy Lab** tab optimizes a prompt before you use it. Type or paste your prompt, press
+**Optimize** (⌘↩), and the optimized prompt appears on the right — with a **Diff** against yours —
+ready for **Copy** or **Send to Main Enhancer** (Revert there restores your draft). Nothing else to fill in.
+
+**Context** picks a Claude Code session to optimize for: *Latest session* (default — whichever
+transcript changed last when you press Optimize), a specific one from the list, or *No session*.
+Sotto only reads `~/.claude/projects/<project>/<session>.jsonl`; nothing is added to that
+conversation. From the transcript it keeps only what you and Claude said (tool traffic is ~99% of
+the file), the recent turns verbatim up to ~6k tokens, and everything older folded into a ≤300-word
+brief cached per session in `~/Library/Application Support/Sotto/dspy-lab-briefs/` — each run
+summarizes only the turns that left the recent window since the last run, so any session length
+works. With a session attached the rewrite resolves references ("fix it", "the weekly view") and
+stays under 120 words, because Claude already has the rest: session runs use their own optimizer,
+trained only on short session examples, and a rewrite still over 120 words loses its background
+section, then gets up to two shortening passes. A rewrite that cannot get under 120 is an error,
+never a truncated prompt. Measured 2026-12-07 on this repo's
+58-turn session: first run 35 s (summarized 29 turns once), next run 3.3 s.
+
+How it works: `Tools/dspy-lab/dspy_lab.py` holds a DSPy program, `conversation, raw_prompt -> optimized_prompt`,
+under the same contract as the Prompt tab's Enhance. The first Optimize for a model and target trains it once
+with BootstrapFewShot over nine built-in example rewrites (three with a session attached) (one set per target), keeping only the attempts that pass a
+rubric (keeps your words, doesn't answer the prompt, structured for its kind, under 350 words — 120 with a session,
+doesn't copy the rules into the prompt). The compiled program is cached in
+`~/Library/Application Support/Sotto/dspy-lab-programs/` and every later Optimize is one model call
+(~6 s on `qwen3.5:9b`, measured 2026-12-07; the first, training run ~21 s). A rewrite that misses a
+check is retried once, sequentially, and the status line names any check still missed.
+
+It needs `uv` (`~/.local/bin`, `/opt/homebrew/bin` or `/usr/local/bin`, or `SOTTO_UV`). `build.sh`
+copies the sidecar into the bundle; the first run installs DSPy into
+`~/Library/Application Support/Sotto/dspy-lab-venv`. Models: `qwen3.5:9b` (default) or
+`gemma4:26b-nvfp4`.
+
+Memory guardrails are constants in `dspy_lab.py`, not settings: `num_ctx` 16384, `max_tokens` 2048,
+`keep_alive` 2m, one request in flight. Requests go through LiteLLM's `ollama_chat` route because it
+calls the native `/api/chat`, which honours `keep_alive` and `num_ctx`. The tab polls `/api/ps`
+while visible; **Unload Model** evicts everything loaded, including the dictation cleanup model,
+which then pays its cold start on the next dictation.
+
 ---
 
 ## Signing
@@ -244,14 +291,16 @@ them with a syntax error, unlike `plutil`.
 ## Development
 
 ```sh
-./test.sh          # 223 tests in 34 suites
+./test.sh          # 262 tests in 39 suites
+SOTTO_LIVE_DSPY=1 ./test.sh --filter DSPyLabLiveTests   # real DSPy compile on qwen3.5:9b (~20 s)
 ./build.sh         # signed Sotto.app
 ```
 
 > **Use `./test.sh`, never bare `swift test`.** Without Xcode there is no `xctest` runner, so
 > `swift test` builds the test bundle, runs **zero tests**, and exits 0. It is a green result that
 > proves nothing. `--disable-xctest` and `--enable-swift-testing` don't help; `test.sh` adds the one
-> flag that does.
+> flag that does. With Xcode selected, `test.sh` drops that flag and uses Xcode's own Testing
+> framework instead; the CLT copy no longer matches Xcode's macros.
 
 `./test.sh` currently finishes with five failures, and they are permanent rather than regressions:
 `HistoryStoreTests` round-trips a `Date` through ISO-8601 and loses sub-second precision on the way

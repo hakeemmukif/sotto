@@ -6,7 +6,13 @@ import SwiftUI
 /// happens before any SwiftUI state for a freshly-created view even exists.
 @MainActor
 final class HistoryWindowTab: ObservableObject {
-    @Published var index = 0
+    // Indices into the tab bar's titles, named so callers outside this file never hard-code them.
+    static let history = 0
+    static let prompt = 1
+    static let dspyLab = 2
+    static let settings = 3
+
+    @Published var index = history
 }
 
 /// The history window, opened from the menu bar or by relaunching Sotto from Spotlight.
@@ -48,10 +54,14 @@ final class HistoryWindowController: NSWindowController {
 
         super.init(window: window)
 
+        // One target for both tabs, so Send to Main Enhancer never flips the prompt's format.
+        let target = EnhanceTargetSetting()
+
         let hosting = NSHostingView(
             rootView: HistoryView(
                 viewModel: viewModel,
-                promptModel: PromptPlaygroundModel(cleaner: cleaner),
+                promptModel: PromptPlaygroundModel(cleaner: cleaner, target: target),
+                labModel: DSPyLabModel(target: target),
                 settingsModel: model,
                 hotkeyLabel: hotkeyLabel,
                 tab: tab,
@@ -88,6 +98,7 @@ final class HistoryWindowController: NSWindowController {
 struct HistoryView: View {
     @ObservedObject var viewModel: HistoryViewModel
     @ObservedObject var promptModel: PromptPlaygroundModel
+    @ObservedObject var labModel: DSPyLabModel
     let settingsModel: ModelSettingsModel?
     let hotkeyLabel: String?
     @ObservedObject var tab: HistoryWindowTab
@@ -102,18 +113,24 @@ struct HistoryView: View {
             ChicagoTitleBar(title: "Sotto", onMinimize: onMinimize, onZoom: onZoom, onClose: onClose)
             statStrip
 
-            ChicagoTabBar(titles: ["History", "Prompt", "Settings"], selection: $tab.index)
+            ChicagoTabBar(titles: ["History", "Prompt", "DSPy Lab", "Settings"], selection: $tab.index)
                 .padding(.horizontal, 6)
                 .padding(.top, 6)
 
             switch tab.index {
-            case 0:
+            case HistoryWindowTab.history:
                 toolbar
                 listView
-            case 1:
-                PromptPlaygroundView(model: promptModel)
+            case HistoryWindowTab.prompt:
+                PromptPlaygroundView(model: promptModel, target: promptModel.targetSetting)
                     .padding(.top, 6)
-            case 2:
+            case HistoryWindowTab.dspyLab:
+                DSPyLabView(model: labModel) { compiled in
+                    promptModel.load(compiled)
+                    tab.index = HistoryWindowTab.prompt
+                }
+                .padding(.top, 6)
+            case HistoryWindowTab.settings:
                 if let settingsModel {
                     ModelSettingsView(model: settingsModel)
                         .padding(.top, 6)
@@ -302,7 +319,7 @@ struct HistoryView: View {
     // The Settings tab is about settings.json, not history.jsonl — the third pane names whichever
     // file the visible tab actually reads from.
     private var thirdPaneText: String {
-        tab.index == 2
+        tab.index == HistoryWindowTab.settings
             ? "~/Library/Application Support/Sotto/settings.json"
             : "~/Library/Application Support/Sotto/history.jsonl"
     }
