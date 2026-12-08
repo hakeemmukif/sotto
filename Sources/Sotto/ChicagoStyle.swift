@@ -109,13 +109,26 @@ struct ChicagoButtonStyle: ButtonStyle {
     var height: CGFloat = 24
 
     func makeBody(configuration: Configuration) -> some View {
+        ChicagoButtonBody(configuration: configuration, style: self)
+    }
+}
+
+/// The button's face, split out because a ButtonStyle cannot read `isEnabled` itself. Windows 95
+/// drew a disabled button's label in grey; without that, a disabled button here looked exactly like
+/// an enabled one that ignored the click.
+private struct ChicagoButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let style: ChicagoButtonStyle
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
         configuration.label
-            .font(Chicago.ui(fontSize))
-            .foregroundStyle(.black)
-            .padding(.horizontal, horizontal)
-            .frame(height: height)
-            .background(pressed ? Chicago.stripe : Chicago.face)
-            .modifier(ChicagoBevel(raised: !(configuration.isPressed || pressed), thin: false))
+            .font(Chicago.ui(style.fontSize))
+            .foregroundStyle(isEnabled ? Color.black : Chicago.bevelDark)
+            .padding(.horizontal, style.horizontal)
+            .frame(height: style.height)
+            .background(style.pressed ? Chicago.stripe : Chicago.face)
+            .modifier(ChicagoBevel(raised: !(configuration.isPressed || style.pressed), thin: false))
     }
 }
 

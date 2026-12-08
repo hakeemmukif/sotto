@@ -1,0 +1,12 @@
+[project]
+name = "sotto-dspy-lab"
+version = "0.1.0"
+description = "DSPy sidecar for Sotto's DSPy Lab tab: compiles a system prompt against local Ollama."
+requires-python = ">=3.11,<3.14"
+dependencies = ["dspy[litellm,optuna]>=3.5,<4"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
